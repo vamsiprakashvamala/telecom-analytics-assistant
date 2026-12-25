@@ -1,0 +1,5 @@
+# Telecom Analytics Assistant — app dependencies.
+# The core engine (src/), dataset build, evals, and tests use only the
+# Python 3.10+ standard library. FastAPI/uvicorn serve the web demo.
+fastapi==0.165.2
+uvicorn==0.55.0
