@@ -1,0 +1,7 @@
+.env
+.venv/
+*.db
+*.duckdb
+__pycache__/
+data/Telco-Customer-Churn.csv
+.pytest_cache/
