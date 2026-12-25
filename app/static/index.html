@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telecom Analytics Assistant — text-to-SQL + RAG demo</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #12161f; --panel2: #171c28; --border: #232a3a;
+    --text: #e6e9f0; --muted: #8b93a7; --accent: #e20074; --accent2: #7c5cff;
+    --ok: #2fbf71; --warn: #e0a800; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { padding: 28px 24px 8px; max-width: 1180px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.02em; }
+  h1 .grad { background: linear-gradient(90deg, var(--accent), var(--accent2));
+             -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: var(--muted); font-size: 14px; max-width: 760px; line-height: 1.5; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px;
+           border: 1px solid var(--border); color: var(--muted); vertical-align: middle; }
+  .badge.mode { color: var(--ok); border-color: #1d3a2a; background: #0e1f16; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px 24px 40px;
+         display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+  .askrow { display: flex; gap: 10px; }
+  input[type=text] { flex: 1; background: var(--panel2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 10px; padding: 13px 14px; font-size: 15px; outline: none; }
+  input[type=text]:focus { border-color: var(--accent); }
+  button.ask { background: linear-gradient(90deg, var(--accent), var(--accent2)); color: #fff;
+    border: 0; border-radius: 10px; padding: 0 22px; font-size: 15px; font-weight: 600; cursor: pointer; }
+  button.ask:disabled { opacity: .55; cursor: wait; }
+  .chips { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font-size: 12.5px; color: var(--muted); border: 1px solid var(--border);
+          background: var(--panel2); padding: 6px 11px; border-radius: 999px; cursor: pointer; }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+  #result { margin-top: 18px; display: none; }
+  .answer { font-size: 16.5px; line-height: 1.55; }
+  .answer strong { color: #fff; }
+  .caveat { margin-top: 10px; font-size: 13px; color: var(--warn); background: #221c08;
+            border: 1px solid #3a300f; border-radius: 9px; padding: 9px 12px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .meta .badge b { color: var(--text); font-weight: 600; }
+  pre.sql { background: #0d1017; border: 1px solid var(--border); border-radius: 10px;
+            padding: 13px 14px; font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+            overflow-x: auto; white-space: pre-wrap; word-break: break-word; margin: 14px 0 0; }
+  .sqlhead { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+  .sqlhead span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .copybtn { font-size: 12px; background: var(--panel2); color: var(--muted);
+             border: 1px solid var(--border); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
+  td.num { font-family: var(--mono); }
+  .cites { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .cites b { color: var(--text); }
+  h2.side { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; }
+  .evalgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .evalcell { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .evalcell .v { font-size: 20px; font-weight: 700; }
+  .evalcell .k { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+  .schema-table { margin-bottom: 12px; }
+  .schema-table .tname { font-family: var(--mono); font-size: 13px; color: var(--accent); }
+  .schema-table .tdesc { font-size: 12px; color: var(--muted); margin: 2px 0 5px; }
+  .schema-table .cols { font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.7; }
+  footer { max-width: 1180px; margin: 0 auto; padding: 0 24px 34px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid #ffffff55;
+             border-top-color: #fff; border-radius: 50%; animation: sp .7s linear infinite; vertical-align: -2px; margin-right: 7px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Telecom Analytics <span class="grad">Assistant</span> <span class="badge mode" id="modeBadge">loading…</span></h1>
+  <p class="sub">Ask a business question in plain English. The assistant retrieves the metric
+  definition (RAG), generates guarded read-only SQL, runs it, and answers with the number,
+  the SQL, and the citation. Built by Vamsi Prakash Vamala — personal project on the public
+  IBM Telco sample plus documented synthetic usage/ticket extensions.</p>
+</header>
+<main>
+  <section>
+    <div class="panel">
+      <div class="askrow">
+        <input type="text" id="q" placeholder="e.g. Which contract type has the highest churn rate?" autocomplete="off">
+        <button class="ask" id="askBtn">Ask</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div id="result">
+        <div class="answer" id="answer"></div>
+        <div class="caveat" id="caveat" style="display:none"></div>
+        <div class="meta" id="meta"></div>
+        <div class="sqlhead"><span>Generated SQL (guardrail-validated)</span>
+          <button class="copybtn" id="copyBtn">Copy SQL</button></div>
+        <pre class="sql" id="sql"></pre>
+        <div id="tableWrap"></div>
+        <div class="cites" id="cites"></div>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <div class="panel" style="margin-bottom:20px">
+      <h2 class="side">Measured eval results</h2>
+      <div class="evalgrid" id="evalGrid"></div>
+      <p style="font-size:12px;color:var(--muted);line-height:1.5;margin:12px 0 0">
+        28 data questions vs hand-written ground-truth SQL, 10 paraphrases,
+        4 doc questions, 5 adversarial. Full report: <span style="font-family:var(--mono)">evals/results.md</span>.</p>
+    </div>
+    <div class="panel">
+      <h2 class="side">Queryable schema</h2>
+      <div id="schema"></div>
+    </div>
+  </aside>
+</main>
+<footer>
+  Guardrails: single SELECT only · table/column allowlists · customerID aggregate-only ·
+  LIMIT enforced · read-only connection with 5s deadline. Numbers always come from executed
+  SQL, never from a model. Optional LLM backend (OpenAI-compatible) via <span style="font-family:var(--mono)">LLM_API_KEY</span>;
+  default mode runs fully offline.
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+let lastSql = "";
+
+function renderBold(text) {
+  const esc = text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  return esc.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>");
+}
+function fmtCell(v) {
+  if (v === null || v === undefined) return "—";
+  if (typeof v === "number") return Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined,{maximumFractionDigits:2});
+  return String(v);
+}
+async function ask(q) {
+  if (!q.trim()) return;
+  $("askBtn").disabled = true;
+  $("askBtn").innerHTML = '<span class="spinner"></span>Thinking';
+  try {
+    const r = await fetch("/api/ask", {method:"POST", headers:{"Content-Type":"application/json"},
+                                       body: JSON.stringify({question: q})});
+    const d = await r.json();
+    $("result").style.display = "block";
+    $("answer").innerHTML = renderBold(d.answer);
+    if (d.caveat) { $("caveat").style.display = "block"; $("caveat").textContent = "Caveat: " + d.caveat; }
+    else $("caveat").style.display = "none";
+    const t = d.timings || {};
+    $("meta").innerHTML =
+      `<span class="badge">mode <b>${d.mode}</b></span>` +
+      (d.refused ? `<span class="badge" style="color:var(--warn)">refused by guardrails</span>` :
+                   `<span class="badge">guardrails <b>passed</b></span>`) +
+      `<span class="badge">retrieval <b>${t.retrieval_ms ?? "—"} ms</b></span>` +
+      `<span class="badge">generation <b>${t.generation_ms ?? "—"} ms</b></span>` +
+      `<span class="badge">execution <b>${t.execution_ms ?? "—"} ms</b></span>` +
+      `<span class="badge">total <b>${t.total_ms ?? "—"} ms</b></span>`;
+    lastSql = d.sql || "";
+    $("sql").textContent = lastSql || "(no SQL — answered from metric docs or refused)";
+    if (d.columns && d.columns.length && d.rows && d.rows.length) {
+      let h = "<table><thead><tr>" + d.columns.map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>";
+      for (const row of d.rows.slice(0, 25)) {
+        h += "<tr>" + row.map(v => `<td class="${typeof v === "number" ? "num" : ""}">${fmtCell(v)}</td>`).join("") + "</tr>";
+      }
+      h += "</tbody></table>";
+      if (d.rows.length > 25) h += `<p style="font-size:12px;color:var(--muted)">Showing 25 of ${d.rows.length} rows.</p>`;
+      $("tableWrap").innerHTML = h;
+    } else $("tableWrap").innerHTML = "";
+    if (d.citations && d.citations.length) {
+      $("cites").innerHTML = "<b>Metric definitions used:</b> " + d.citations.map(c =>
+        `${c.title} <span style="font-family:var(--mono);font-size:11.5px">(${c.source})</span>`).join(" · ");
+    } else $("cites").innerHTML = "";
+  } catch (e) {
+    $("result").style.display = "block";
+    $("answer").textContent = "Request failed: " + e.message;
+  } finally {
+    $("askBtn").disabled = false;
+    $("askBtn").textContent = "Ask";
+  }
+}
+$("askBtn").addEventListener("click", () => ask($("q").value));
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") ask($("q").value); });
+$("copyBtn").addEventListener("click", () => navigator.clipboard.writeText(lastSql));
+
+(async () => {
+  const h = await (await fetch("/api/health")).json();
+  $("modeBadge").textContent = h.mode;
+  const ex = await (await fetch("/api/examples")).json();
+  $("chips").innerHTML = ex.examples.map(q =>
+    `<span class="chip">${q}</span>`).join("");
+  document.querySelectorAll(".chip").forEach(c =>
+    c.addEventListener("click", () => { $("q").value = c.textContent; ask(c.textContent); }));
+  const ev = await (await fetch("/api/evals")).json();
+  if (ev.summary) {
+    const s = ev.summary;
+    const cells = [
+      [s.execution_accuracy_pct + "%", "execution accuracy (28 Qs)"],
+      [s.answer_accuracy_pct + "%", "answer accuracy"],
+      [s.paraphrase_execution_accuracy_pct + "%", "paraphrase robustness (10)"],
+      [s.retrieval_hit3 + "%", "retrieval hit@3"],
+      [s.guardrail_pass_pct + "%", "guardrail pass (5 adversarial)"],
+      [s.latency_ms.p50 + " ms", "median latency"],
+    ];
+    $("evalGrid").innerHTML = cells.map(([v,k]) =>
+      `<div class="evalcell"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+  }
+  const sc = await (await fetch("/api/schema")).json();
+  $("schema").innerHTML = Object.entries(sc).map(([t, m]) =>
+    `<div class="schema-table"><div class="tname">${t}</div><div class="tdesc">${m.description}</div>
+     <div class="cols">${Object.keys(m.columns).join(", ")}</div></div>`).join("");
+})();
+</script>
+</body>
+</html>
