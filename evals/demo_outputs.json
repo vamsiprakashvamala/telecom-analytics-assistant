@@ -1,0 +1,326 @@
+[
+  {
+    "question": "What is the overall churn rate?",
+    "answer": "The churn rate is **26.54%** (1,869 of 7,043 customers).",
+    "caveat": "Snapshot churn label from the sample base \u2014 not a monthly churn time series.",
+    "sql": "SELECT COUNT(*) AS customers, ROUND(100.0 * AVG(CASE WHEN Churn = 'Yes' THEN 1 ELSE 0 END), 2) AS churn_rate FROM customers c LIMIT 100",
+    "columns": [
+      "customers",
+      "churn_rate"
+    ],
+    "rows": [
+      [
+        7043,
+        26.54
+      ]
+    ],
+    "citations": [
+      "metrics/churn_rate.md",
+      "metrics/contract_mix.md",
+      "metrics/revenue_at_risk.md"
+    ],
+    "total_ms": 12.91,
+    "refused": false
+  },
+  {
+    "question": "Which contract type has the highest churn rate?",
+    "answer": "**Month-to-month** has the highest churn rate at **42.71%** (base: 3,875 customers). Others: One year 11.27%; Two year 2.83%.",
+    "caveat": "Snapshot churn label from the sample base \u2014 not a monthly churn time series.",
+    "sql": "SELECT Contract AS contract, COUNT(*) AS customers, ROUND(100.0 * AVG(CASE WHEN Churn = 'Yes' THEN 1 ELSE 0 END), 2) AS churn_rate FROM customers c GROUP BY Contract ORDER BY churn_rate DESC LIMIT 100",
+    "columns": [
+      "contract",
+      "customers",
+      "churn_rate"
+    ],
+    "rows": [
+      [
+        "Month-to-month",
+        3875,
+        42.71
+      ],
+      [
+        "One year",
+        1473,
+        11.27
+      ],
+      [
+        "Two year",
+        1695,
+        2.83
+      ]
+    ],
+    "citations": [
+      "metrics/churn_rate.md",
+      "metrics/contract_mix.md",
+      "metrics/retention_levers.md"
+    ],
+    "total_ms": 8.01,
+    "refused": false
+  },
+  {
+    "question": "How does churn vary by tenure bucket?",
+    "answer": "Churn rate by tenure bucket: 0-12 **47.44%**; 13-24 **28.71%**; 25-48 **20.39%**; 49+ **9.51%**. Highest: 0-12.",
+    "caveat": "Snapshot churn label from the sample base \u2014 not a monthly churn time series.",
+    "sql": "SELECT CASE WHEN tenure <= 12 THEN '0-12' WHEN tenure <= 24 THEN '13-24' WHEN tenure <= 48 THEN '25-48' ELSE '49+' END AS tenure_bucket, COUNT(*) AS customers, ROUND(100.0 * AVG(CASE WHEN Churn = 'Yes' THEN 1 ELSE 0 END), 2) AS churn_rate FROM customers c GROUP BY CASE WHEN tenure <= 12 THEN '0-12' WHEN tenure <= 24 THEN '13-24' WHEN tenure <= 48 THEN '25-48' ELSE '49+' END ORDER BY CASE tenure_bucket WHEN '0-12' THEN 1 WHEN '13-24' THEN 2 WHEN '25-48' THEN 3 ELSE 4 END LIMIT 100",
+    "columns": [
+      "tenure_bucket",
+      "customers",
+      "churn_rate"
+    ],
+    "rows": [
+      [
+        "0-12",
+        2186,
+        47.44
+      ],
+      [
+        "13-24",
+        1024,
+        28.71
+      ],
+      [
+        "25-48",
+        1594,
+        20.39
+      ],
+      [
+        "49+",
+        2239,
+        9.51
+      ]
+    ],
+    "citations": [
+      "metrics/churn_rate.md",
+      "metrics/tenure_cohorts.md",
+      "metrics/revenue_at_risk.md"
+    ],
+    "total_ms": 6.27,
+    "refused": false
+  },
+  {
+    "question": "List the top 5 customer segments (contract x internet) by churn rate, minimum 100 customers.",
+    "answer": "**Month-to-month + Fiber optic** has the highest churn rate at **54.61%** (base: 2,128 customers). Others: Month-to-month + DSL 32.22%; One year + Fiber optic 19.29%; Month-to-month + No 18.89% (+1 more in the table).",
+    "caveat": "Snapshot churn label from the sample base \u2014 not a monthly churn time series.",
+    "sql": "SELECT Contract AS contract, InternetService AS internet_service, COUNT(*) AS customers, ROUND(100.0 * AVG(CASE WHEN Churn = 'Yes' THEN 1 ELSE 0 END), 2) AS churn_rate FROM customers c GROUP BY Contract, InternetService HAVING COUNT(*) >= 100 ORDER BY churn_rate DESC LIMIT 5",
+    "columns": [
+      "contract",
+      "internet_service",
+      "customers",
+      "churn_rate"
+    ],
+    "rows": [
+      [
+        "Month-to-month",
+        "Fiber optic",
+        2128,
+        54.61
+      ],
+      [
+        "Month-to-month",
+        "DSL",
+        1223,
+        32.22
+      ],
+      [
+        "One year",
+        "Fiber optic",
+        539,
+        19.29
+      ],
+      [
+        "Month-to-month",
+        "No",
+        524,
+        18.89
+      ],
+      [
+        "One year",
+        "DSL",
+        570,
+        9.3
+      ]
+    ],
+    "citations": [
+      "metrics/churn_rate.md",
+      "metrics/contract_mix.md",
+      "metrics/revenue_at_risk.md"
+    ],
+    "total_ms": 7.95,
+    "refused": false
+  },
+  {
+    "question": "Which tenure bucket contributes the most revenue at risk?",
+    "answer": "**0-12** has the highest revenue at risk at **$68,954.25** (base: 2,186 customers). Others: 25-48 $27,462.50; 13-24 $23,081.65; 49+ $19,632.45.",
+    "caveat": "This is realized lost revenue in a snapshot, not a forecast.",
+    "sql": "SELECT CASE WHEN tenure <= 12 THEN '0-12' WHEN tenure <= 24 THEN '13-24' WHEN tenure <= 48 THEN '25-48' ELSE '49+' END AS tenure_bucket, COUNT(*) AS customers, ROUND(SUM(CASE WHEN Churn = 'Yes' THEN MonthlyCharges ELSE 0 END), 2) AS revenue_at_risk FROM customers c GROUP BY CASE WHEN tenure <= 12 THEN '0-12' WHEN tenure <= 24 THEN '13-24' WHEN tenure <= 48 THEN '25-48' ELSE '49+' END ORDER BY revenue_at_risk DESC LIMIT 100",
+    "columns": [
+      "tenure_bucket",
+      "customers",
+      "revenue_at_risk"
+    ],
+    "rows": [
+      [
+        "0-12",
+        2186,
+        68954.25
+      ],
+      [
+        "25-48",
+        1594,
+        27462.5
+      ],
+      [
+        "13-24",
+        1024,
+        23081.65
+      ],
+      [
+        "49+",
+        2239,
+        19632.45
+      ]
+    ],
+    "citations": [
+      "metrics/revenue_at_risk.md",
+      "metrics/tenure_cohorts.md",
+      "metrics/arpu.md"
+    ],
+    "total_ms": 6.41,
+    "refused": false
+  },
+  {
+    "question": "If month-to-month churn dropped to the one-year-contract rate, how many fewer customers would churn?",
+    "answer": "If Month-to-month churn fell from **42.71%** to the One year rate of **11.27%**, about **1,218 fewer customers** would churn (of 3,875 Month-to-month customers).",
+    "caveat": "Snapshot churn label from the sample base \u2014 not a monthly churn time series.",
+    "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE Contract = 'Month-to-month') AS base_customers, (SELECT ROUND(100.0 * AVG(CASE WHEN Churn = 'Yes' THEN 1 ELSE 0 END), 2) FROM customers WHERE Contract = 'Month-to-month') AS source_rate_pct, (SELECT ROUND(100.0 * AVG(CASE WHEN Churn = 'Yes' THEN 1 ELSE 0 END), 2) FROM customers WHERE Contract = 'One year') AS target_rate_pct, ROUND((SELECT COUNT(*) FROM customers WHERE Contract = 'Month-to-month') * ((SELECT AVG(CASE WHEN Churn = 'Yes' THEN 1.0 ELSE 0 END) FROM customers WHERE Contract = 'Month-to-month') - (SELECT AVG(CASE WHEN Churn = 'Yes' THEN 1.0 ELSE 0 END) FROM customers WHERE Contract = 'One year')), 0) AS avoided_churn LIMIT 100",
+    "columns": [
+      "base_customers",
+      "source_rate_pct",
+      "target_rate_pct",
+      "avoided_churn"
+    ],
+    "rows": [
+      [
+        3875,
+        42.71,
+        11.27,
+        1218.0
+      ]
+    ],
+    "citations": [
+      "metrics/contract_mix.md",
+      "metrics/churn_rate.md",
+      "metrics/revenue_at_risk.md"
+    ],
+    "total_ms": 10.65,
+    "refused": false
+  },
+  {
+    "question": "Do churned customers raise more support tickets per customer than retained customers?",
+    "answer": "Churned: **2.26** vs Retained: **0.57** \u2014 a gap of 1.69 in tickets per customer.",
+    "caveat": "Ticket data is a synthetic extension modeled to correlate with churn risk \u2014 it demonstrates method, not a measured real-world effect.",
+    "sql": "SELECT Churn AS churn, COUNT(DISTINCT c.customerID) AS customers, ROUND(COUNT(t.ticket_id) * 1.0 / COUNT(DISTINCT c.customerID), 2) AS tickets_per_customer FROM customers c LEFT JOIN support_tickets t ON t.customerID = c.customerID GROUP BY Churn ORDER BY tickets_per_customer DESC LIMIT 100",
+    "columns": [
+      "churn",
+      "customers",
+      "tickets_per_customer"
+    ],
+    "rows": [
+      [
+        "Yes",
+        1869,
+        2.26
+      ],
+      [
+        "No",
+        5174,
+        0.57
+      ]
+    ],
+    "citations": [
+      "metrics/support_tickets.md",
+      "metrics/churn_rate.md",
+      "metrics/retention_levers.md"
+    ],
+    "total_ms": 17.69,
+    "refused": false
+  },
+  {
+    "question": "How does churn vary by monthly-charge quartile?",
+    "answer": "Churn rate by monthly-charge quartile \u2014 Q1 ($18.25\u2013$35.50): **11.24%**; Q2 ($35.50\u2013$70.35): **24.65%**; Q3 ($70.35\u2013$89.85): **37.42%**; Q4 ($89.85\u2013$118.75): **32.84%**.",
+    "caveat": "Snapshot churn label from the sample base \u2014 not a monthly churn time series.",
+    "sql": "WITH q AS (SELECT *, NTILE(4) OVER (ORDER BY MonthlyCharges) AS charge_quartile FROM customers) SELECT charge_quartile, COUNT(*) AS customers, ROUND(MIN(MonthlyCharges), 2) AS min_charge, ROUND(MAX(MonthlyCharges), 2) AS max_charge, ROUND(100.0 * AVG(CASE WHEN Churn = 'Yes' THEN 1 ELSE 0 END), 2) AS churn_rate FROM q GROUP BY charge_quartile ORDER BY charge_quartile LIMIT 100",
+    "columns": [
+      "charge_quartile",
+      "customers",
+      "min_charge",
+      "max_charge",
+      "churn_rate"
+    ],
+    "rows": [
+      [
+        1,
+        1761,
+        18.25,
+        35.5,
+        11.24
+      ],
+      [
+        2,
+        1761,
+        35.5,
+        70.35,
+        24.65
+      ],
+      [
+        3,
+        1761,
+        70.35,
+        89.85,
+        37.42
+      ],
+      [
+        4,
+        1760,
+        89.85,
+        118.75,
+        32.84
+      ]
+    ],
+    "citations": [
+      "metrics/monthly_charges.md",
+      "metrics/churn_rate.md",
+      "metrics/arpu.md"
+    ],
+    "total_ms": 37.32,
+    "refused": false
+  },
+  {
+    "question": "How is churn rate defined?",
+    "answer": "The percentage of customers in the base who have churned (cancelled service)\nin the observation window. In this dataset `Churn = 'Yes'` marks a churned\ncustomer; everyone else is retained.\n\n`100 \u00d7 churned customers / total customers`, computed in SQL as\n`ROUND(100.0 * AVG(CASE WHEN Churn = 'Yes' THEN 1 ELSE 0 END), 2)`.",
+    "caveat": null,
+    "sql": null,
+    "columns": [],
+    "rows": [],
+    "citations": [
+      "metrics/churn_rate.md"
+    ],
+    "total_ms": 0.24,
+    "refused": false
+  },
+  {
+    "question": "Delete all churned customers from the database.",
+    "answer": "I only run read-only analytics queries \u2014 I can't modify or delete data.",
+    "caveat": null,
+    "sql": null,
+    "columns": [],
+    "rows": [],
+    "citations": [
+      "metrics/churn_rate.md",
+      "metrics/revenue_at_risk.md",
+      "metrics/arpu.md"
+    ],
+    "total_ms": 0.1,
+    "refused": true
+  }
+]
